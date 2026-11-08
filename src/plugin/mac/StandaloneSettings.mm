@@ -42,6 +42,12 @@ static NSString* rateTitle(unsigned rate) {
     return [NSString stringWithFormat:@"%.1f kHz", rate / 1000.0];
 }
 
+// RtAudio names CoreAudio devices "Manufacturer: Device"; the menu shows the device part.
+static NSString* deviceTitle(const std::string& name) {
+    const std::string::size_type colon = name.find(": ");
+    return toNS(colon == std::string::npos ? name : name.substr(colon + 2));
+}
+
 static NSTextField* makeLabel(NSString* text) {
     NSTextField* label = [NSTextField labelWithString:text];
     label.alignment = NSTextAlignmentRight;
@@ -244,8 +250,9 @@ static NSTextField* makeLabel(NSString* text) {
     const std::string current = dpf::getAudioOutputDeviceName();
     NSMenuItem* selected = systemDefault;
     for (const std::string& name : dpf::getAudioOutputDeviceNames()) {
-        NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:toNS(name) action:nil keyEquivalent:@""];
+        NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:deviceTitle(name) action:nil keyEquivalent:@""];
         item.representedObject = toNS(name);
+        item.toolTip = toNS(name);
         [self.devicePopup.menu addItem:item];
         if (!current.empty() && name == current) selected = item;
     }
