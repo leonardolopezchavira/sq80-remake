@@ -1,8 +1,8 @@
 name: build
 
+# Fork: the full upstream suite (macOS, Windows, Linux) runs only when started by hand
+# (Actions -> build -> Run workflow). Everyday builds use mac-standalone.yml.
 on:
-  push:
-  pull_request:
   workflow_dispatch:
 
 jobs:

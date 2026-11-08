@@ -1,5 +1,18 @@
 # SQ8L — 64-bit port
 
+> **This fork** ([leonardolopezchavira/sq80-remake](https://github.com/leonardolopezchavira/sq80-remake))
+> adds a **standalone macOS app**, `SQ8L.app`, alongside the plug-ins. It plays through your Mac's
+> default audio output and connects every MIDI input that is present when it starts (restart it after
+> plugging in a new controller). Download `SQ8L-macOS-universal.zip` from the **mac-latest** release,
+> copy `SQ8L.app` to `/Applications`, then remove the quarantine flag once:
+>
+> ```sh
+> xattr -dr com.apple.quarantine /Applications/SQ8L.app
+> ```
+>
+> Everything else is upstream [sq8l-revival/SQ8L](https://github.com/sq8l-revival/SQ8L). The
+> author's earlier SQ-80 ROM research is on the `research-sq80-rom` branch.
+
 A faithful 64-bit port of **SQ8L 0.91b**, the free Ensoniq SQ-80 emulation by
 **Siegfried Kullmann** (2006–2008), for modern macOS (Apple Silicon and Intel), Windows x64
 and Linux (x86-64 and ARM64), as **VST2, VST3, Audio Unit (macOS), CLAP and LV2 (Linux)**.

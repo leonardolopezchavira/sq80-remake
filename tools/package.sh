@@ -15,6 +15,12 @@ if [ "$PLATFORM" = macos ]; then
         codesign --force --sign - --timestamp=none "$STAGE/$b"
         codesign --verify --strict "$STAGE/$b"
     done
+    # Standalone app (fork addition), when it was built.
+    if [ -d "$BUILD/bin/SQ8L.app" ]; then
+        cp -R "$BUILD/bin/SQ8L.app" "$STAGE/"
+        codesign --force --deep --sign - --timestamp=none "$STAGE/SQ8L.app"
+        codesign --verify --strict "$STAGE/SQ8L.app"
+    fi
 elif [ "$PLATFORM" = linux ]; then
     cp -R "$BUILD/bin/SQ8L.so" "$BUILD/bin/SQ8L.vst3" "$BUILD/bin/SQ8L.clap" "$BUILD/bin/SQ8L.lv2" "$STAGE/"
     ${STRIP:-strip} "$STAGE/SQ8L.so" "$STAGE"/SQ8L.vst3/Contents/*-linux/SQ8L.so "$STAGE/SQ8L.clap" \

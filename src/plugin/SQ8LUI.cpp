@@ -22,6 +22,7 @@
 #include "DistrhoUI.hpp"
 #include "EditorView.h"
 #include "SQ8LPlugin.hpp"
+#include "StandaloneHook.h"
 #include "hd/HdRenderer.h"
 #include "logic/EditorController.h"
 #include "logic/EditorHost.h"
@@ -181,6 +182,8 @@ public:
         host_.applyZoom = [this](int percent) { setZoom(percent); };
         rgb_.resize(static_cast<size_t>(EditorView::kWidth) * EditorView::kHeight * 3);
         view_->setTextRenderer(&text_);
+        // Standalone app only (null in every plug-in format): open the MIDI inputs.
+        if (g_sq8lStandaloneStart) g_sq8lStandaloneStart();
 
         auto releaseHook = [this] {  // a native or drawn modal loop starts
             ++modalLoops_;
@@ -928,6 +931,8 @@ private:
 
     DISTRHO_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(SQ8LUI)
 };
+
+void (*g_sq8lStandaloneStart)() = nullptr;
 
 UI* createUI() { return new SQ8LUI(); }
 

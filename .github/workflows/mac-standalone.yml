@@ -1,0 +1,68 @@
+name: mac-standalone
+
+# Fork addition: builds SQ8L for Apple Silicon and Intel Macs (standalone SQ8L.app plus the
+# AU, VST3, VST2 and CLAP plug-ins), checks the sound against the original, and publishes the
+# zip as the rolling "mac-latest" release. Kept to one macOS job because macOS minutes are
+# expensive on private repositories.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mac-standalone
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          # cmake/Version.cmake reads the v* tags
+          fetch-depth: 0
+      - run: brew install ninja
+      - name: Configure (universal)
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+      - name: Build
+        run: cmake --build build
+      - name: The standalone app was built for both architectures
+        run: |
+          test -x build/bin/SQ8L.app/Contents/MacOS/SQ8L
+          lipo -info build/bin/SQ8L.app/Contents/MacOS/SQ8L
+          lipo -verify_arch build/bin/SQ8L.app/Contents/MacOS/SQ8L arm64 x86_64
+          plutil -lint build/bin/SQ8L.app/Contents/Info.plist
+      - name: Regression vs the original (arm64)
+        run: ./build/sq8l_render_check --regression tests/regression
+      - name: Package
+        run: tools/package.sh build macos SQ8L-macOS-universal.zip
+      - name: Validate the packaged Audio Unit
+        run: |
+          ditto -x -k SQ8L-macOS-universal.zip pkg
+          test -d pkg/SQ8L/SQ8L.app
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R pkg/SQ8L/SQ8L.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu SQ8L SQ8L
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SQ8L-macOS-universal
+          path: SQ8L-macOS-universal.zip
+      - name: Publish the mac-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git tag -f mac-latest "$GITHUB_SHA"
+          git push -f origin refs/tags/mac-latest
+          if gh release view mac-latest >/dev/null 2>&1; then
+            gh release upload mac-latest SQ8L-macOS-universal.zip --clobber
+          else
+            gh release create mac-latest SQ8L-macOS-universal.zip --prerelease \
+              --title "SQ8L for Mac (latest build)" \
+              --notes "Standalone SQ8L.app plus AU, VST3, VST2 and CLAP plug-ins, universal (Apple Silicon and Intel). Rebuilt on every push to main."
+          fi

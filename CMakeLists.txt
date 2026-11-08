@@ -153,8 +153,10 @@ if(SQ8L_BUILD_PLUGIN)
   # Formats per system (Audio Unit on macOS, LV2 on Linux); the Linux editor uses DPF's
   # file browser (its menus and dialogs are drawn in the window, src/gui/drawn).
   if(APPLE)
-    set(SQ8L_FORMATS vst2 vst3 au clap)
-    set(SQ8L_DPF_OPTIONS)
+    # jack = DPF's standalone program. There is no JACK on a normal Mac, so it always uses
+    # the native fallback (CoreAudio + CoreMIDI); it is wrapped as SQ8L.app below.
+    set(SQ8L_FORMATS vst2 vst3 au clap jack)
+    set(SQ8L_DPF_OPTIONS FORCE_NATIVE_AUDIO_FALLBACK)
   elseif(WIN32)
     set(SQ8L_FORMATS vst2 vst3 clap)
     set(SQ8L_DPF_OPTIONS)
@@ -180,6 +182,19 @@ if(SQ8L_BUILD_PLUGIN)
              $<$<PLATFORM_ID:Linux>:${CMAKE_SOURCE_DIR}/src/plugin/linux/X11Pointer.cpp>
              $<$<PLATFORM_ID:Linux>:${CMAKE_SOURCE_DIR}/src/plugin/linux/ModalFiber.cpp>)
   target_include_directories(SQ8L PUBLIC src/plugin)
+  if(APPLE AND TARGET SQ8L-jack)
+    # Standalone app (fork addition): SQ8L.app, which connects every MIDI input at launch.
+    target_sources(SQ8L-jack PRIVATE src/plugin/mac/StandaloneMidi.cpp)
+    target_include_directories(SQ8L-jack PRIVATE src/plugin)
+    set_target_properties(SQ8L-jack PROPERTIES
+      MACOSX_BUNDLE TRUE
+      MACOSX_BUNDLE_INFO_PLIST "${CMAKE_SOURCE_DIR}/src/plugin/mac/StandaloneInfo.plist.in"
+      MACOSX_BUNDLE_BUNDLE_NAME "SQ8L"
+      MACOSX_BUNDLE_EXECUTABLE_NAME "SQ8L"
+      MACOSX_BUNDLE_GUI_IDENTIFIER "com.github.leonardolopezchavira.sq8l"
+      MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+      MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
+  endif()
   target_link_libraries(SQ8L PUBLIC sq8l_engine)
   target_link_libraries(SQ8L-dsp PUBLIC sq8l_engine sq8l_version)
   add_dependencies(SQ8L-dsp sq8l_version_header)
