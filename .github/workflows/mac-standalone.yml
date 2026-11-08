@@ -35,7 +35,7 @@ jobs:
         run: |
           test -x build/bin/SQ8L.app/Contents/MacOS/SQ8L
           lipo -info build/bin/SQ8L.app/Contents/MacOS/SQ8L
-          lipo -verify_arch build/bin/SQ8L.app/Contents/MacOS/SQ8L arm64 x86_64
+          lipo build/bin/SQ8L.app/Contents/MacOS/SQ8L -verify_arch arm64 x86_64
           plutil -lint build/bin/SQ8L.app/Contents/Info.plist
       - name: Regression vs the original (arm64)
         run: ./build/sq8l_render_check --regression tests/regression
