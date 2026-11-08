@@ -37,6 +37,16 @@ jobs:
           lipo -info build/bin/SQ8L.app/Contents/MacOS/SQ8L
           lipo build/bin/SQ8L.app/Contents/MacOS/SQ8L -verify_arch arm64 x86_64
           plutil -lint build/bin/SQ8L.app/Contents/Info.plist
+      - name: Standalone settings on real CoreAudio (self-test with a virtual output)
+        run: |
+          brew install --cask blackhole-2ch
+          sudo killall coreaudiod || true
+          sleep 5
+          system_profiler SPAudioDataType | grep -E "^ {8}[^ ].*:$" || true
+          defaults delete com.github.leonardolopezchavira.sq8l 2>/dev/null || true
+          mkdir -p "$HOME/Library/Application Support/SQ8L"
+          SQ8L_SELFTEST=1 perl -e 'alarm 90; exec @ARGV' build/bin/SQ8L.app/Contents/MacOS/SQ8L 2>&1 | tee selftest.log | grep -v "^ALSA" | tail -40 || true
+          grep -q "SELFTEST OK" selftest.log
       - name: Regression vs the original (arm64)
         run: ./build/sq8l_render_check --regression tests/regression
       - name: Package

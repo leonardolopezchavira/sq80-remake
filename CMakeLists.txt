@@ -103,6 +103,7 @@ if(SQ8L_BUILD_PLUGIN)
                 "dpf-vst3-program-change.patch=third_party/DPF"
                 "dpf-clap-preset-discovery.patch=third_party/DPF"
                 "dpf-clap-event-size.patch=third_party/DPF"
+                "dpf-standalone-settings.patch=third_party/DPF"
                 "pugl-x11-nested-update.patch=third_party/DPF/dgl/src/pugl-upstream")
     string(REPLACE "=" ";" entry "${entry}")
     list(GET entry 0 patch)
@@ -183,8 +184,11 @@ if(SQ8L_BUILD_PLUGIN)
              $<$<PLATFORM_ID:Linux>:${CMAKE_SOURCE_DIR}/src/plugin/linux/ModalFiber.cpp>)
   target_include_directories(SQ8L PUBLIC src/plugin)
   if(APPLE AND TARGET SQ8L-jack)
-    # Standalone app (fork addition): SQ8L.app, which connects every MIDI input at launch.
-    target_sources(SQ8L-jack PRIVATE src/plugin/mac/StandaloneMidi.cpp)
+    # Standalone app (fork addition): SQ8L.app with an app menu and an Audio/MIDI Settings
+    # window (output device, sample rate, buffer size, MIDI inputs), saved between launches.
+    target_sources(SQ8L-jack PRIVATE src/plugin/mac/StandaloneSettings.mm)
+    set_source_files_properties(src/plugin/mac/StandaloneSettings.mm PROPERTIES COMPILE_FLAGS -fobjc-arc)
+    target_link_libraries(SQ8L-jack PRIVATE "-framework Cocoa")
     target_include_directories(SQ8L-jack PRIVATE src/plugin)
     set_target_properties(SQ8L-jack PROPERTIES
       MACOSX_BUNDLE TRUE

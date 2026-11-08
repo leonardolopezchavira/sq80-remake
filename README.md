@@ -1,9 +1,9 @@
 # SQ8L — 64-bit port
 
 > **This fork** ([leonardolopezchavira/sq80-remake](https://github.com/leonardolopezchavira/sq80-remake))
-> adds a **standalone macOS app**, `SQ8L.app`, alongside the plug-ins. It plays through your Mac's
-> default audio output and connects every MIDI input that is present when it starts (restart it after
-> plugging in a new controller). Download `SQ8L-macOS-universal.zip` from the **mac-latest** release,
+> adds a **standalone macOS app**, `SQ8L.app`, alongside the plug-ins. Its **SQ8L → Settings… (⌘,)**
+> window chooses the output device, sample rate, buffer size and which MIDI inputs play it (with a
+> *Rescan MIDI* button for controllers plugged in later); the choices are remembered. Download `SQ8L-macOS-universal.zip` from the **mac-latest** release,
 > copy `SQ8L.app` to `/Applications`, then remove the quarantine flag once:
 >
 > ```sh
