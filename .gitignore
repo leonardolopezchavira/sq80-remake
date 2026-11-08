@@ -1,0 +1,12 @@
+# Ensoniq ROM images and patch data are never committed
+*.bin
+*.BIN
+*.hig
+*.low
+*.syx
+*.SYX
+*.zip
+out/
+build/
+__pycache__/
+.DS_Store
