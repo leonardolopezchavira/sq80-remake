@@ -101,6 +101,13 @@ Synth::Synth(float sampleRate, SoundLibrary* library, const Settings* settings, 
         }
         edit_->selectProgram(program, bank);
     };
+    // (port) SPLIT/LAYER partners: the place in the bank of the program being played. The
+    // library's records are a fixed array, so a voice can keep reading the one it started on.
+    master_->resolveLink = [this](int place) -> const uint8_t* {
+        if (place < 0 || place >= SoundLibrary::kBankSize) return nullptr;
+        const Program* p = library_->program(SoundLibrary::index(place, edit_->bank()));
+        return p ? p->bytes : nullptr;
+    };
     master_->setProgramChangeEnabled(true);
     syncProgram();
     // End of the master constructor: select program A000 (FUN_00460db8(editbuf, 0, -1)).

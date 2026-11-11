@@ -119,6 +119,10 @@ public:
     // none arrived. The owner holds the edit buffer and the library, so it resolves the bank
     // and does the load; the ring in the edit buffer keeps sounding voices valid across it.
     std::function<void(int program, int bankSelect)> onProgramChange;
+    // (port) SPLIT/LAYER: the program record at place 0..127 of the current program's bank
+    // (nullptr if none), for the program's LAYER, SPLIT and SPL LYR partners. Set by the
+    // owner, who holds the library; the record must stay valid while voices play it.
+    std::function<const uint8_t*(int place)> resolveLink;
 
     const Voice& voice(int i) const { return voices_[i]; }
     const FilterSQ& filter(int voice, int i) const { return filters_[voice][i]; }
@@ -143,7 +147,15 @@ private:
     void setMuffle(int32_t mode);                     // FUN_004643c8
     void muffle(float* acc);                          // FUN_004644f4
 
-    void noteEvent(int32_t key, int32_t velocity, int32_t noteId, NoteRecord* rec);  // FUN_00463420
+    // (port) `prog` and `stacks`: the program played and its note stacks, the current program
+    // and noteStacks_ in the original; a SPLIT/LAYER partner and its part's stacks otherwise.
+    void noteEvent(int32_t key, int32_t velocity, int32_t noteId, NoteRecord* rec, const uint8_t* prog,
+                   int16_t* stacks);  // FUN_00463420
+    void playPart(int part, const uint8_t* prog, uint8_t key, uint8_t velocity);  // (port)
+    int16_t* partStacks(int32_t noteId) {  // (port) the note stacks of the part of a note id
+        const int part = static_cast<uint16_t>(noteId) & 3;
+        return part == 0 ? noteStacks_ : partStacks_[part - 1];
+    }
     void stealStart(int32_t mapIndex, int32_t noteId, bool newNote, NoteRecord* rec, bool oscRestart,
                     bool fullInit, uint8_t velocity, int32_t glideFrom, int32_t key);  // FUN_00462c04
     void startVoice(int32_t slot, int32_t noteId, bool newNote, NoteRecord* rec, bool oscRestart,
@@ -194,6 +206,10 @@ private:
     bool portLayout_ = false;
     int32_t polyOverride_ = 0;                        // 0 = set by the program
     int16_t noteStacks_[8] = {};                      // +0x0f54 [0..3] last keys, [4..7] held keys (mono)
+    // (port) SPLIT/LAYER: the note stacks of parts 1..3 (LAYER, SPLIT, SPL LYR; part 0, the
+    // program itself, keeps noteStacks_), and the program the next voice started plays.
+    int16_t partStacks_[3][8] = {};
+    const uint8_t* voiceProgram_ = nullptr;
     float volume_ = 0;                                // +0x0f64
     float outputGain_ = 1.0f;                         // (port) OPTIONS -> Output gain
     float volumeOut_ = 0;                             // (port) volume_ * outputGain_

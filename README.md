@@ -60,7 +60,8 @@ code and verified against the original plugin running inside an x86 emulator.
   (the original has that on a double click, which still works), a knob the display page has
   no parameter for is drawn half faded instead of looking like every other knob, a left click
   on the program number opens the program list (the original needs a right or double click),
-  the **VOICES** parameter on the EMU page (see below), and these OPTIONS items: *Output gain*
+  the **VOICES** parameter on the EMU page (see below), the **SPLIT/LAYER** page (see
+  below), and these OPTIONS items: *Output gain*
   (see below), *Polyphony* (see below), *Down arrow -> next program* (the original's hidden
   `swapProgUpDn` setting), *Ask before loading banks/libraries* (on by default, like the
   original), *Support MIDI Program Change* (see below), *MTS-ESP* (see below) and *Zoom*
@@ -126,6 +127,17 @@ code and verified against the original plugin running inside an x86 emulator.
   are voices. With 8 voices the sound is bit-exact; with more, a performance changes only
   where the original would have stolen a voice. The output is not rescaled, so many voices
   sounding together are louder: use *Output gain* above if needed.
+- **Split and layer:** the SQ-80's SPLIT/LAYER page is back, as the fourth page of MODE
+  (after EMU). **LAYER** plays another program of the same bank together with this one;
+  **SPLIT** plays another program instead of this one from the split **KEY** up, and
+  **SPLYR** layers a third program with it there. Partners are chosen by place in the bank
+  (000-127), like on the SQ-80, so a program and its partners belong in the same bank; each
+  partner sounds with its own settings, including mono and voice stealing, and only the
+  program you play decides the split and layers. The settings are stored in the program and
+  go in and out with SQ-80 SysEx dumps (an SQ-80 program that used them comes in with them).
+  Every program that does not have them — anything made by the original SQ8L or before
+  this — has everything OFF and the key at C4, and sounds bit-exactly as before. A layered
+  key uses two voices.
 - Text (status bar, program name) uses Liberation Sans, a free font metrically compatible
   with Arial, with anti-aliasing.
 - SEND/REQ to a hardware SQ-80/ESQ-1 over MIDI ports are not connected yet (SysEx import and

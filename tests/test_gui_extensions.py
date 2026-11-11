@@ -8,6 +8,9 @@ what it adds:
   * EMU "VOICES" (program byte 0x197): the playable voices of the program, 1 to 64, with the
     original's 8 for every program that does not have the parameter;
   * OPTIONS "Polyphony": the same per instance, 0 = set by the program;
+  * MODE "SPLIT/LAYER" (program bytes 0x198..0x19b): LAYER, SPLIT and SPL LYR partners by
+    place in the bank, OFF for every program that does not have them, and the split key as
+    a note name, C4 for those programs;
   * OSC "DIR" (program osc byte 0x0b): the wave playback direction of each oscillator, with
     WAVE= shortened to WF= to make room for it, the same label on the OSC1-3 and LFO pages,
     and the LFO field widened to spell the oscillator wave names out (issue #44);
@@ -423,6 +426,38 @@ def main():
     L.sq8l_gl_ctr(ed.v, 0, EMU_PAGE, EMU_SUB)
     ed.idle()
     check(ed.knob(9) == 24.0, f"the knob follows the program's own value ({ed.knob(9)})")
+
+    # 5b. MODE -> SPLIT/LAYER: the fourth sub-page of the MODE page
+    SL_SUB = 3
+    sub = ed.pages()[EMU_PAGE]["subs"][SL_SUB]
+    want = {"LAYER": (376, 1, 13, 0, 0, 128), "SPLIT": (377, 3, 25, 0, 0, 128),
+            "SPLYR": (378, 6, 13, 1, 0, 128), "SPKEY": (379, 8, 25, 1, -60, 67)}
+    for name, (idx, knob, x, y, lo, hi) in want.items():
+        p = param_of(sub, name)
+        got = (p.get("paramIndex"), p.get("knob"), p.get("x"), p.get("y"), p.get("min"), p.get("max"))
+        check(got == (idx, knob, x, y, lo, hi), f"SPLIT/LAYER {name}: {got}, want {(idx, knob, x, y, lo, hi)}")
+    L.sq8l_gl_ctr(ed.v, 0, EMU_PAGE, SL_SUB)
+    ed.idle()
+    def sl_rows():  # blank cells read as NUL; the first cells of row 1 may hold an indicator
+        r0, r1 = (ed.lcd_row(y).replace("\0", " ").rstrip() for y in (0, 1))
+        return r0, r1[13:]
+    rows = sl_rows()
+    check(rows == ("SPLIT/LAYER  LAYER=OFF   SPLIT=OFF", "SPLYR=OFF   KEY=C4"),
+          f"a program of the original: all OFF, split key C4 ({rows!r})")
+    check(all(ed.program_byte(o) == 0 for o in range(0x198, 0x19C)), "and its bytes stay 0")
+    L.sq8l_gl_ctr(ed.v, 1, 1, 6)     # LAYER = place 5
+    L.sq8l_gl_ctr(ed.v, 1, 2, 128)   # SPLIT = place 127
+    L.sq8l_gl_ctr(ed.v, 1, 4, 7)     # KEY = G4
+    ed.idle()
+    rows = sl_rows()
+    check(rows == ("SPLIT/LAYER  LAYER=005   SPLIT=127", "SPLYR=OFF   KEY=G4"),
+          f"LAYER 005, SPLIT 127, key G4 ({rows!r})")
+    check([ed.program_byte(o) for o in range(0x198, 0x19C)] == [6, 128, 0, 7],
+          f"program bytes {[ed.program_byte(o) for o in range(0x198, 0x19C)]}")
+    L.sq8l_gl_ctr(ed.v, 1, 1, 0)
+    L.sq8l_gl_ctr(ed.v, 1, 2, 0)
+    L.sq8l_gl_ctr(ed.v, 1, 4, 0)
+    ed.idle()
 
     # 6. OSC -> DIR: the wave playback direction of each oscillator (issue #44). The pages
     # are patched strings (GuiLogicDataPort.cpp): if a pattern ever stopped matching, the

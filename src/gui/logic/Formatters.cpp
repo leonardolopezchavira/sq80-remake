@@ -209,6 +209,21 @@ void formatValue(Fmt f, int width, int v, std::string& s) {
     case Fmt::EnvDivision:  // (port) a synced envelope time, shortest first
         s = divisionName(kSyncDivisions - 1 - v);
         break;
+    case Fmt::LinkProg:  // (port) SPLIT/LAYER partner: 0 = OFF, n = place n - 1
+        if (v <= 0) {
+            s = "OFF";
+        } else {
+            s = intToStr(v - 1);
+            zeroPad(s, 3);
+        }
+        break;
+    case Fmt::SplitKey: {  // (port) offset from C4 -> note name, C-1..G9
+        static const char* const kNames[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
+        const int key = 60 + v;
+        s = std::string(kNames[((key % 12) + 12) % 12]) + intToStr(key / 12 - 1 - (key < 0 ? 1 : 0));
+        while (int(s.size()) < 4) s += ' ';
+        break;
+    }
     case Fmt::EnvT4Division:  // (port) a synced T4: the second half of the range is "R"
         s = std::string(divisionName(kSyncDivisions - 1 - v % kSyncDivisions)) +
             (v >= kSyncDivisions ? "R" : " ");

@@ -254,6 +254,8 @@ void Master::clearVoice(int32_t slot) {
 
 void Master::resetNoteStacks() {
     for (int16_t& k : noteStacks_) k = -1;
+    for (auto& st : partStacks_)
+        for (int16_t& k : st) k = -1;
 }
 
 void Master::pushNoteStack(int16_t* stacks, uint8_t key, bool both) {
@@ -363,12 +365,39 @@ void Master::muffle(float* acc) {
 void Master::midiNoteOn(uint8_t /*channel*/, uint8_t key, uint8_t velocity) {
     // (port) MTS-ESP: a key the master excludes from its scale does not sound.
     if (tuning_ != nullptr && tuning_->active() && tuning_->filteredKey(key)) return;
+    // (port) SPLIT/LAYER. A program without partners takes the original's path, part 0 only.
+    // With them, a key below the split key (or every key, SPLIT off) plays the program
+    // (part 0) and its LAYER (part 1); a key at or above it plays SPLIT (part 2) and SPL LYR
+    // (part 3). A key release goes to every part: a voice of part p carries p in the low half
+    // of its note id, which is what the release compares, so it finds the part's voices even
+    // after a program change; a program without partners has none, and stays bit-exact.
+    if (velocity == 0) {
+        playPart(0, currentProgram_, key, 0);
+        for (int part = 1; part < 4; part++) playPart(part, currentProgram_, key, 0);
+        return;
+    }
+    if (!resolveLink || !programHasLinks(currentProgram_)) {
+        playPart(0, currentProgram_, key, velocity);
+        return;
+    }
+    const uint8_t* parts[4] = {currentProgram_, nullptr, nullptr, nullptr};
+    for (int link = 0; link < 3; link++) {
+        const int place = programLink(currentProgram_, link);
+        if (place >= 0) parts[link + 1] = resolveLink(place);
+    }
+    const bool upper = parts[2] != nullptr && key >= programSplitKey(currentProgram_);
+    for (int part = upper ? 2 : 0; part < (upper ? 4 : 2); part++)
+        if (parts[part]) playPart(part, parts[part], key, velocity);
+}
+
+// LAB_00463388 for one part (see midiNoteOn); part 0 with the current program is the original.
+void Master::playPart(int part, const uint8_t* prog, uint8_t key, uint8_t velocity) {
     NoteRecord rec;
     const int32_t mode = ovrVoiceSteal_ > 0 ? ovrVoiceSteal_ - 2
-                                            : static_cast<int8_t>(currentProgram_[0x195]);
+                                            : static_cast<int8_t>(prog[0x195]);
     rec.steal = mode != -1 ? 1 : 0;
-    const int32_t noteId = static_cast<int32_t>(static_cast<uint32_t>(programNumber_) << 16);  // FUN_0046093c
-    noteEvent(key + rec.transpose, velocity, noteId, &rec);
+    const int32_t noteId = static_cast<int32_t>(static_cast<uint32_t>(programNumber_) << 16) | part;  // FUN_0046093c
+    noteEvent(key + rec.transpose, velocity, noteId, &rec, prog, partStacks(noteId));
 }
 
 void Master::midiReset(int16_t) { reset(); }
@@ -413,9 +442,9 @@ int32_t Master::modSource(const Voice* v, int32_t src) const {
 
 // ---------------------------------------------------------------- note handling
 
-void Master::noteEvent(int32_t key, int32_t velocity, int32_t noteId, NoteRecord* rec) {
-    int16_t* stacks = noteStacks_;
-    const uint8_t* prog = currentProgram_;
+void Master::noteEvent(int32_t key, int32_t velocity, int32_t noteId, NoteRecord* rec, const uint8_t* prog,
+                       int16_t* stacks) {
+    voiceProgram_ = prog;
     const uint8_t key8 = static_cast<uint8_t>(key);
     if (velocity > 0 && rec) {
         removeHeldKey(stacks, key8);
@@ -497,7 +526,7 @@ void Master::startVoice(int32_t slot, int32_t noteId, bool newNote, NoteRecord* 
                         bool fullInit, uint8_t velocity, int32_t glideFrom, int32_t key) {
     if (slot < 0 || numVoices_ <= slot) return;
     Voice& v = voices_[slot];
-    v.program = currentProgram_;
+    v.program = voiceProgram_ ? voiceProgram_ : currentProgram_;
     const uint8_t* prog = v.program;
     v.fe4 = 0;
     if (v.active == 0) listAdd(slot);
@@ -829,10 +858,10 @@ void Master::controlUpdate(Voice& v) {
         bendOn = v.released == 0;
         break;
     case 2:
-        bendOn = v.key == noteStacks_[0];
+        bendOn = v.key == partStacks(v.noteId)[0];
         break;
     case 3:
-        bendOn = v.released == 0 && v.key == noteStacks_[0];
+        bendOn = v.released == 0 && v.key == partStacks(v.noteId)[0];
         break;
     default:
         bendOn = true;

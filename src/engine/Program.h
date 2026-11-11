@@ -153,7 +153,36 @@ constexpr size_t EmuFlags3 = 0x196; // bit 0 (voice flag), bit 1 DCA4 smoothing 
 // SQ8L, every bank/library file, every pre-0.90 record and every SysEx import reads as 0 and
 // keeps the original's 8 voices. See docs/modules/program.md.
 constexpr size_t Polyphony = 0x197;
+// (port) SPLIT/LAYER, as on the SQ-80: three partner programs and a split key, taken from
+// four more bytes the original never writes, so every existing program reads as all off.
+// Partners: u8 0 = OFF, 1..128 = program place 0..127 of the same bank. SplitKey: s8 offset
+// of the split key from C4 (MIDI 60), so 0 = C4; keys at and above it play the SPLIT
+// program (and its SPL LYR), keys below the program itself (and its LAYER). See
+// docs/modules/program.md.
+constexpr size_t Layer = 0x198;
+constexpr size_t Split = 0x199;
+constexpr size_t SplitLayer = 0x19a;
+constexpr size_t SplitKey = 0x19b;
 }  // namespace ofs
+
+// (port) SPLIT/LAYER parameter indices (body offsets 0x176..0x179).
+constexpr int kParamLayer = 376, kParamSplit = 377, kParamSplitLayer = 378, kParamSplitKey = 379;
+
+// (port) The partner place 0..127 of link 0 (LAYER), 1 (SPLIT), 2 (SPL LYR), -1 = OFF.
+inline int programLink(const uint8_t* program, int link) {
+    if (!program || link < 0 || link > 2) return -1;
+    const int v = program[ofs::Layer + link];
+    return v >= 1 && v <= 128 ? v - 1 : -1;
+}
+// (port) The split key as a MIDI key, 0..127.
+inline int programSplitKey(const uint8_t* program) {
+    if (!program) return 60;
+    int k = 60 + static_cast<int8_t>(program[ofs::SplitKey]);
+    return k < 0 ? 0 : (k > 127 ? 127 : k);
+}
+inline bool programHasLinks(const uint8_t* program) {
+    return programLink(program, 0) >= 0 || programLink(program, 1) >= 0 || programLink(program, 2) >= 0;
+}
 
 // (port, issue #42) The note values a synced LFO's FREQ (ofs::Lfo::SyncBit) or envelope's
 // times (ofs::Env::SyncBit) select, slowest first: 16 bars down to a 1/64 triplet, in

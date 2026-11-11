@@ -38,6 +38,8 @@ enum class Fmt : uint8_t {
     LfoDivision,   // (port) a synced LFO's FREQ: 16X..2X, 1D..64T (kSyncQuarters)
     EnvDivision,   // (port) a synced envelope's T1-T3: 64T..16X, kSyncQuarters backwards
     EnvT4Division, // (port) a synced T4: EnvDivision, then the same with "R" (36..71)
+    LinkProg,      // (port) SPLIT/LAYER partner: "OFF" / the place 000..127 (stored + 1)
+    SplitKey,      // (port) SPLIT/LAYER split key: a note name, stored as an offset from C4
 };
 
 // Popup menu item texts (ClcdCtr_param +0x40).
@@ -74,7 +76,7 @@ struct SubPageSetup {
 };
 
 constexpr int kNumPages = 18;
-constexpr int kMaxSubPages = 3;
+constexpr int kMaxSubPages = 4;  // (port) 3 in the original; the MODE page has a 4th
 
 struct PageSetup {
     const char* definition; // the string passed to ClcdCtr_pageML.setText

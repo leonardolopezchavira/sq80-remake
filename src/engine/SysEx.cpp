@@ -294,6 +294,22 @@ void programFromNybbles(const uint8_t* src, Program& prog) {
         p[ofs::osc(1) + ofs::Osc::Enable] = 1;
         p[ofs::osc(1) + ofs::Osc::Level] = 0x3f;
     }
+    // (port) SPLIT/LAYER, SQ-80 bytes 0x60..0x63 (nybbles 0xc0..0xc7), which the original
+    // does not read: 0x60 the split key (bit 7 is not part of it), 0x61 LAYER, 0x62 SPLIT,
+    // 0x63 SPL LYR, each bit 7 on + bits 0-6 the partner's place. A program without them
+    // (bit 7 clear everywhere, key C4 or 0) keeps these bytes at 0, i.e. what INIT has.
+    {
+        const uint8_t key = nyb(src[0xc0], src[0xc1], 7);
+        bool any = false;
+        for (int j = 0; j < 3; j++) {
+            const uint8_t b = nyb(src[0xc2 + 2 * j], src[0xc3 + 2 * j], 8);
+            if (b & 0x80) {
+                p[ofs::Layer + j] = static_cast<uint8_t>((b & 0x7f) + 1);
+                any = true;
+            }
+        }
+        if (any) p[ofs::SplitKey] = static_cast<uint8_t>(static_cast<int>(key) - 60);
+    }
 }
 
 void programToNybbles(const Program& prog, uint8_t* dst, bool esq1) {
@@ -384,6 +400,15 @@ void programToNybbles(const Program& prog, uint8_t* dst, bool esq1) {
         b[0x1b] |= static_cast<uint8_t>(m[7] << 3);
         pack(m[3], 6, &b[0x0e], &b[0x0f]);
         b[0x0f] |= static_cast<uint8_t>(m[6] << 3);
+    }
+    // (port) SPLIT/LAYER (see programFromNybbles). Only written for a program that uses it,
+    // so every other export stays what the original sends (zeros there).
+    if (programHasLinks(p) || p[ofs::SplitKey] != 0) {
+        pack(static_cast<uint8_t>(programSplitKey(p)), 8, &dst[0xc0], &dst[0xc1]);
+        for (int j = 0; j < 3; j++) {
+            const int place = programLink(p, j);
+            pack(place >= 0 ? static_cast<uint8_t>(0x80 | place) : 0, 8, &dst[0xc2 + 2 * j], &dst[0xc3 + 2 * j]);
+        }
     }
 }
 

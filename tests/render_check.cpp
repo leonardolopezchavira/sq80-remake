@@ -26,6 +26,11 @@
 //       LFO tempo sync (LFO -> SYNC, port addition, issue #42): rate per division and tempo,
 //       FM stepping through the divisions, and the phase locked to the song position with
 //       RESET=OFF; envelope segments lasting their note value (ENV -> SYNC). Needs no files.
+//   sq8l_render_check --split-layer
+//       SPLIT/LAYER (port addition): which programs a key plays with LAYER, SPLIT and SPL LYR,
+//       the split key, releases reaching every part (also after a program change), mono per
+//       part, the SysEx round trip of the four bytes, and an export of a program without
+//       them staying what the original sends. Needs no files.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -37,6 +42,7 @@
 #include <string>
 #include <vector>
 
+#include "SysEx.h"
 #include "Synth.h"
 
 namespace {
@@ -771,6 +777,144 @@ int tempoSync() {
     return bad || lockBad || envBad ? 1 : 0;
 }
 
+
+// ---------------------------------------------------------------- SPLIT/LAYER (port)
+
+struct SlRig {
+    sq8l::Synth synth{44100.0f};
+    SlRig() {
+        synth.setSampleRate(44100.0f);
+        synth.setProgram(0);
+        run();
+    }
+    uint8_t* prog() { return synth.editBuffer().current().bytes; }
+    const uint8_t* place(int n) {
+        return synth.library().program(sq8l::SoundLibrary::index(n, synth.editBuffer().bank()))->bytes;
+    }
+    void send(uint8_t status, uint8_t d1, uint8_t d2) {
+        sq8l::RawMidiEvent e{};
+        e.data[0] = status, e.data[1] = d1, e.data[2] = d2;
+        synth.processEvents(&e, 1);
+        run();
+    }
+    void on(int key) { send(0x90, uint8_t(key), 100); }
+    void off(int key) { send(0x80, uint8_t(key), 0); }
+    void run(int frames = 256) {
+        std::vector<float> l(static_cast<size_t>(frames)), r(static_cast<size_t>(frames));
+        synth.process(l.data(), r.data(), frames, true);
+        for (float x : l) ok = ok && std::isfinite(x);
+    }
+    // The programs of the held (not released) voices on `key`, sorted.
+    std::vector<const uint8_t*> held(int key) {
+        std::vector<const uint8_t*> v;
+        for (int i = 0; i < sq8l::Master::kMaxVoices; i++) {
+            const sq8l::Voice& x = synth.master().voice(i);
+            if (x.active != 0 && x.released == 0 && x.key == key) v.push_back(x.program);
+        }
+        std::sort(v.begin(), v.end());
+        return v;
+    }
+    bool ok = true;
+};
+
+std::vector<const uint8_t*> sorted(std::vector<const uint8_t*> v) {
+    std::sort(v.begin(), v.end());
+    return v;
+}
+
+int splitLayer() {
+    int bad = 0;
+    auto check = [&](bool c, const char* what) {
+        std::printf("%s %s\n", c ? "ok  " : "FAIL", what);
+        if (!c) bad++;
+    };
+    using namespace sq8l;
+    {
+        SlRig r;
+        const uint8_t* self = r.prog();
+        r.on(60);
+        check(r.held(60) == sorted({self}), "no partners: one voice, the program itself");
+        r.off(60);
+        r.prog()[ofs::Layer] = 5 + 1;  // LAYER = place 5
+        r.on(60);
+        check(r.held(60) == sorted({self, r.place(5)}), "LAYER: the program and place 5 on the key");
+        r.off(60);
+        check(r.held(60).empty(), "LAYER: the key release reaches both");
+        r.prog()[ofs::Split] = 7 + 1;       // SPLIT = place 7
+        r.prog()[ofs::SplitLayer] = 9 + 1;  // SPL LYR = place 9
+        r.prog()[ofs::SplitKey] = uint8_t(int8_t(4));  // E4 = 64
+        r.on(63);
+        r.on(64);
+        check(r.held(63) == sorted({self, r.place(5)}), "SPLIT: below the split key, the program and LAYER");
+        check(r.held(64) == sorted({r.place(7), r.place(9)}), "SPLIT: from the split key up, SPLIT and SPL LYR");
+        r.off(63);
+        r.off(64);
+        check(r.held(63).empty() && r.held(64).empty(), "SPLIT: both keys released");
+        r.prog()[ofs::SplitLayer] = 0;
+        r.prog()[ofs::Layer] = 0;
+        r.on(70);
+        check(r.held(70) == sorted({r.place(7)}), "SPLIT alone: the split program only above the key");
+        r.on(50);
+        check(r.held(50) == sorted({self}), "SPLIT alone: the program only below it");
+        // A program change while the keys are down: the releases still find every part.
+        r.synth.setProgramChangeEnabled(true);
+        r.send(0xc0, 3, 0);
+        r.off(70);
+        r.off(50);
+        check(r.held(70).empty() && r.held(50).empty(), "keys released after a program change");
+        check(r.ok, "output finite");
+    }
+    {
+        // Mono per part: a mono program layered with itself gives one voice per part, and a
+        // second key moves each part's voice (legato) instead of starting more.
+        SlRig r;
+        r.prog()[ofs::Mono] = 1;
+        r.prog()[ofs::Layer] = 0 + 1;
+        std::memcpy(r.synth.library().program(SoundLibrary::index(0, r.synth.editBuffer().bank()))->bytes,
+                    r.prog(), kProgramSize);
+        r.on(60);
+        r.on(62);
+        int active = 0;
+        for (int i = 0; i < Master::kMaxVoices; i++) active += r.synth.master().voice(i).active != 0 &&
+                                                             r.synth.master().voice(i).released == 0;
+        check(active == 2 && r.held(62).size() == 2, "mono: one voice per part, both on the newest key");
+        r.off(62);
+        check(r.held(60).size() == 2, "mono: releasing it goes back to the held key in both parts");
+        r.off(60);
+        check(r.held(60).empty(), "mono: all released");
+    }
+    {
+        // SysEx: the four bytes travel in SQ-80 bytes 0x60..0x63; a program without them
+        // exports zeros there, which is what the original sends.
+        Program p;
+        initProgram(p);
+        uint8_t nyb[sysex::kProgramNybbles];
+        sysex::programToNybbles(p, nyb);
+        bool zeros = true;
+        for (int i = 0xc0; i < 0xc8; i++) zeros = zeros && nyb[i] == 0;
+        check(zeros, "export without SPLIT/LAYER: bytes 0x60..0x63 zero, as in the original");
+        p.bytes[ofs::Layer] = 12 + 1;
+        p.bytes[ofs::Split] = 39 + 1;
+        p.bytes[ofs::SplitKey] = uint8_t(int8_t(-12));  // C3
+        sysex::programToNybbles(p, nyb);
+        const int b60 = nyb[0xc0] | nyb[0xc1] << 4, b61 = nyb[0xc2] | nyb[0xc3] << 4,
+                  b62 = nyb[0xc4] | nyb[0xc5] << 4, b63 = nyb[0xc6] | nyb[0xc7] << 4;
+        check(b60 == 48 && b61 == (0x80 | 12) && b62 == (0x80 | 39) && b63 == 0,
+              "export: key 48, LAYER 0x8c, SPLIT 0xa7, SPL LYR off");
+        Program q;
+        sysex::programFromNybbles(nyb, q);
+        check(std::memcmp(q.bytes + ofs::Layer, p.bytes + ofs::Layer, 4) == 0, "import gives the same four bytes");
+        nyb[0xc2] = 0x0c, nyb[0xc3] = 0;  // place 12 without the on bit: off (a leftover)
+        nyb[0xc4] = 0x07, nyb[0xc5] = 0x02;
+        nyb[0xc0] = 0x0c, nyb[0xc1] = 0x03;  // 0x3c: C4
+        sysex::programFromNybbles(nyb, q);
+        check(q.bytes[ofs::Layer] == 0 && q.bytes[ofs::Split] == 0 && q.bytes[ofs::SplitKey] == 0,
+              "import: low bits without bit 7 are off, and such a program reads as INIT there");
+    }
+    std::printf("split/layer: %s\n", bad ? "FAILED" : "ok");
+    return bad ? 1 : 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -779,5 +923,6 @@ int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--direction") return direction();
     if (argc > 2 && std::string(argv[1]) == "--output-gain") return outputGain(argv[2]);
     if (argc > 1 && std::string(argv[1]) == "--tempo-sync") return tempoSync();
+    if (argc > 1 && std::string(argv[1]) == "--split-layer") return splitLayer();
     return golden(argc > 1 ? argv[1] : "tests/golden_raw");
 }

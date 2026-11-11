@@ -343,6 +343,14 @@ static const ParamSetup kParams_17_2[] = {
     {5, "DC offset blocking filter for oscillator outputs (SMART=on when needed, ON=always on, OFF=off)", 360, Fmt::DcBlock, PopText::None, true, 0, Change::None},  // DCB
 };
 
+// (port) SPLIT/LAYER, as on the SQ-80 (program bytes 0x198..0x19b, ofs::Layer..SplitKey).
+static const ParamSetup kParams_17_3[] = {
+    {1, "Layer: a program of this bank played with this one on every key (below the split key with SPLIT on)", 376, Fmt::LinkProg, PopText::None, false, 0, Change::None},  // LAYER
+    {2, "Split: a program of this bank played instead of this one from the split key up", 377, Fmt::LinkProg, PopText::None, false, 0, Change::None},  // SPLIT
+    {3, "Split layer: a program of this bank played with the SPLIT program from the split key up", 378, Fmt::LinkProg, PopText::None, false, 0, Change::None},  // SPLYR
+    {4, "Split key: the lowest key of the SPLIT program", 379, Fmt::SplitKey, PopText::None, false, 0, Change::None},  // KEY
+};
+
 const PageSetup kPages[kNumPages] = {
     {"[OSC1-3] [OUTPUT=] [{1,ENABLE1,3,0,1}] 4 [{2,ENABLE2,3,0,1}] 4 [{3,ENABLE3,3,0,1}] 1 [FINAL={4,ENV4.AMT,2,0,63}]\\&7 [LEVEL=] 2 [{6,LEVEL1,2,0,63}] 5 [{7,LEVEL2,2,0,63}] 5 [{8,LEVEL3,2,0,63}] 2 [SAT={9,SAT,3,-1,15}]\\&[OSC1-3] 1 [WF=] 1 [{1,WAVE1,6,0,74}] 1 [{2,WAVE2,6,0,74}] 1 [{3,WAVE3,6,0,74}] [SYNC={4,SYNC,3,0,1}]\\&7 [OCT=] 3 [{6,OCT1,2,-3,+5}] 5 [{7,OCT2,2,-3,+5}] 5 [{8,OCT3,2,-3,+5}] 2 [AM={9,XMOD,3,0,1}]\\&[OSC1-3] [SEMI=] 2 [{1,SEMI1,3,-12,12}] 4 [{2,SEMI2,3,-12,12}] 4 [{3,SEMI3,3,-12,12}] 1 [SYNC={4,SYNC,3,0,1}]\\&7 [FINE=] 2 [{6,FINE1,3,-31,+31}] 4 [{7,FINE2,3,-31,+31}] 4 [{8,FINE3,3,-31,+31}] 1 [AM={9,XMOD,3,0,1}]",
      3, {
@@ -425,11 +433,12 @@ const PageSetup kPages[kNumPages] = {
      1, {
         {"Matrix3", 16, 9, 229, 0, 0, 0, kParams_16_0, 8},
      }},
-    {"[MODE] [SYNC={0,SYNC,3,0,1}] [AM={1,XMOD,3,0,1}] 5 [MONO={3,MONO,3,0,1}] [GLIDE={4,GLIDE,2,0,63}]\\&5 [RESTART-] [VC={6,REST.VC,3,0,1}] [ENV={7,REST.ENV,3,0,1}] [OSC={8,REST.OSC,3,0,1}] [CYC={9,CYC,3,0,1}]\\&[EMU] 1 [BEND={0,BRANGE,2,0,36}] [MODE={1,BMODE,5,0,6}] 9 [VSTEAL={4,VSTEAL,4,-1,0}]\\&5 [AMBUG={5,AMBUG,3,0,1}] 18 [VOICES={9,VOICES,2,1,64}]\\&[EMU] [SMOOTH-] [DCA1-3={1,DCA13,4,0,1}] 3 [MUFFLE={3,MUF,3,0,1}]\\&12 [DCA4={6,DCA4,4,0,1}] 4 [DC-BLOCK={8,DCB,3,0,2}]",
-     3, {
+    {"[MODE] [SYNC={0,SYNC,3,0,1}] [AM={1,XMOD,3,0,1}] 5 [MONO={3,MONO,3,0,1}] [GLIDE={4,GLIDE,2,0,63}]\\&5 [RESTART-] [VC={6,REST.VC,3,0,1}] [ENV={7,REST.ENV,3,0,1}] [OSC={8,REST.OSC,3,0,1}] [CYC={9,CYC,3,0,1}]\\&[EMU] 1 [BEND={0,BRANGE,2,0,36}] [MODE={1,BMODE,5,0,6}] 9 [VSTEAL={4,VSTEAL,4,-1,0}]\\&5 [AMBUG={5,AMBUG,3,0,1}] 18 [VOICES={9,VOICES,2,1,64}]\\&[EMU] [SMOOTH-] [DCA1-3={1,DCA13,4,0,1}] 3 [MUFFLE={3,MUF,3,0,1}]\\&12 [DCA4={6,DCA4,4,0,1}] 4 [DC-BLOCK={8,DCB,3,0,2}]\\&[SPLIT/LAYER] 1 [LAYER={1,LAYER,3,0,128}] 2 [SPLIT={3,SPLIT,3,0,128}]\\&13 [SPLYR={6,SPLYR,3,0,128}] 2 [KEY={8,SPKEY,4,-60,67}]",
+     4, {
         {"Modes", 17, 10, 324, 0, 0, 0, kParams_17_0, 8},
         {"Emulation", 17, 10, 356, 0, 0, 0, kParams_17_1, 5},
         {"Emulation", 17, 10, 356, 0, 0, 1, kParams_17_2, 4},
+        {"Split/Layer", 17, 10, 376, 0, 0, 0, kParams_17_3, 4},  // (port)
      }},
 };
 

@@ -126,7 +126,13 @@ const std::vector<uint8_t>& paramDescriptor() {
 }
 
 const std::vector<ParamField>& paramTable() {
-    static const std::vector<ParamField> t = buildTable(paramDescriptor());
+    static const std::vector<ParamField> t = [] {
+        std::vector<ParamField> r = buildTable(paramDescriptor());
+        // (port) SPLIT/LAYER partners: 0 = OFF, 1..128 = place 0..127, so unsigned (the
+        // original's s8 for a byte it never uses).
+        for (int i : {kParamLayer, kParamSplit, kParamSplitLayer}) r[size_t(i)].type = 0x08;
+        return r;
+    }();
     return t;
 }
 
