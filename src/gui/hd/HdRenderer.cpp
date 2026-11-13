@@ -142,6 +142,17 @@ const SegmentFont& ledDigitFont(const Sprite& sprite) {
     static const SegmentFont font = makeLedFont(sprite);
     return font;
 }
+// (port) The program number's digits lit like the VFD's characters (its lit, unlit and
+// background colours) instead of the original's red.
+const SegmentFont& ledDigitFontVfd(const Sprite& led, const Sprite& vfd) {
+    static const SegmentFont font = [&] {
+        SegmentFont f = ledDigitFont(led);
+        const SegmentFont& v = vfdFont(vfd);
+        f.litColor = v.litColor, f.ghostColor = v.ghostColor, f.background = v.background;
+        return f;
+    }();
+    return font;
+}
 
 // One character: unlit segments, then the lit ones with a glow. (ox, oy) = cell origin in
 // window pixels, S = window pixels per sprite pixel.
@@ -403,7 +414,7 @@ std::array<float, 3> sampleSharp(const std::vector<std::array<float, 3>>& img, i
     return v;
 }
 
-void drawButton(Hd& hd, const ImageView& f, float ox, float oy, float S, Color hoverFrame) {
+[[maybe_unused]] void drawButton(Hd& hd, const ImageView& f, float ox, float oy, float S, Color hoverFrame) {  // (the original look; see drawCap)
     const ButtonModel& m = buttonModel(f);
     if (m.ok) {
         // the shadow, then the border and the body over it
@@ -463,6 +474,41 @@ void drawButton(Hd& hd, const ImageView& f, float ox, float oy, float S, Color h
             if (m.arrowUp) hd.triangle((ax0 + ax1) / 2, ay0, ax1, ay1, ax0, ay1, white);
             else hd.triangle(ax0, ay0, ax1, ay0, (ax0 + ax1) / 2, ay1, white);
         }
+    }
+    drawHoverFrame(hd, ox, oy, f.width, f.height, S, hoverFrame);
+}
+
+// (port) A button as the ESQ-1's keys: a small flat cap, black, yellow or cream, over a
+// soft shadow, lit along its top edge, a little darker while pressed. Drawn where the
+// original's picture has its button body; up/down buttons get their arrow printed on.
+enum class Cap { Black, Yellow, Cream };
+void drawCap(Hd& hd, const ImageView& f, float ox, float oy, float S, Cap cap, bool down, int arrow,
+             Color hoverFrame) {
+    const ButtonModel& m = buttonModel(f);
+    float x0 = 3, y0 = 2, x1 = float(f.width) - 3, y1 = float(f.height) - 4;
+    if (m.ok) x0 = float(m.x0), y0 = float(m.y0), x1 = float(m.x1 + 1), y1 = float(m.y1 + 1);
+    x0 += 1.5f, x1 -= 1.5f;  // (the ESQ-1's caps are narrower than the original's buttons)
+    Color top, bottom, edge;
+    switch (cap) {
+        case Cap::Yellow: top = rgb(250, 204, 34), bottom = rgb(226, 170, 12), edge = rgb(120, 88, 8); break;
+        case Cap::Cream: top = rgb(238, 234, 218), bottom = rgb(206, 200, 182), edge = rgb(96, 94, 86); break;
+        default: top = rgb(58, 58, 62), bottom = rgb(20, 20, 23), edge = rgb(6, 6, 7); break;
+    }
+    if (down) top = mix(top, 0, 0.18f), bottom = mix(bottom, 0, 0.18f);
+    // shadow
+    hd.roundRect((ox + (x0 + 0.6f) * S), (oy + (y0 + 1.6f) * S), (ox + (x1 + 0.9f) * S), (oy + (y1 + 1.8f) * S),
+                 1.6f * S, [](float, float) { return Color(0); }, down ? 0.25f : 0.45f);
+    hd.roundRect(ox + x0 * S, oy + y0 * S, ox + x1 * S, oy + y1 * S, 1.6f * S, [=](float, float) { return edge; });
+    hd.roundRect(ox + (x0 + 0.6f) * S, oy + (y0 + 0.6f) * S, ox + (x1 - 0.6f) * S, oy + (y1 - 0.6f) * S, 1.2f * S,
+                 [=](float, float fy) { return mix(top, bottom, fy); });
+    if (!down)
+        hd.rect(ox + (x0 + 1.4f) * S, oy + (y0 + 0.9f) * S, ox + (x1 - 1.4f) * S, oy + (y0 + 1.7f) * S,
+                rgb(255, 255, 255), cap == Cap::Black ? 0.16f : 0.4f);
+    if (arrow) {
+        const float cx = ox + (x0 + x1) / 2 * S, cy = oy + (y0 + y1) / 2 * S, w = 4.2f * S, h = 3.4f * S;
+        const Color ink = rgb(44, 44, 46);
+        if (arrow > 0) hd.triangle(cx, cy - h / 2, cx + w / 2, cy + h / 2, cx - w / 2, cy + h / 2, ink);
+        else hd.triangle(cx - w / 2, cy - h / 2, cx + w / 2, cy - h / 2, cx, cy + h / 2, ink);
     }
     drawHoverFrame(hd, ox, oy, f.width, f.height, S, hoverFrame);
 }
@@ -737,16 +783,28 @@ void HdRenderer::capture(const EditorView& v) {
         const int off = b->pressed() > 0 ? b->pressDisplacement() : 0;
         const Rect r = absRect(*b, b->imageX() + off, b->imageY() + off, f.width, f.height);
         const Color frame = b->frameWidth() > 0 && b->hover() ? b->frameColor() : kNoFrame;
-        if (g->name() == "scrButtGif")
+        if (g->name() == "scrButtGif") {
             add(r, [=](Hd& hd, float S) { drawScrollArrow(hd, f, r.left * S, r.top * S, S, frame); });
-        else
-            add(r, [=](Hd& hd, float S) { drawButton(hd, f, r.left * S, r.top * S, S, frame); });
+            continue;
+        }
+        // (port) the ESQ-1's colours: the original's teal buttons yellow, its red WRITE and
+        // INIT cream like the ESQ-1's Write, the program arrows cream, every other one black
+        Cap cap = Cap::Black;
+        int arrow = 0;
+        if (g->name() == "upDownGif") cap = Cap::Cream, arrow = b->aniIdx() < 2 ? 1 : -1;
+        else if (g->name() == "ButtGIF" && b->aniIdx() / 2 == 2) cap = Cap::Yellow;
+        else if (g->name() == "ButtGIF" && b->aniIdx() / 2 == 1 && r.top < 81) cap = Cap::Cream;
+        const bool down = b->pressed() > 0;
+        add(r, [=](Hd& hd, float S) { drawCap(hd, f, r.left * S, r.top * S, S, cap, down, arrow, frame); });
     }
     // the displays, one item per character cell
     for (const LcdDisplay* lcd : {&view.lcd(), &view.numLcd()}) {
         const Sprite* g = lcd->aniGif();
         if (!lcd->visible() || !(spriteIs(g, "charGIF") || spriteIs(g, "numCharGIF"))) continue;
-        const SegmentFont* font = g->name() == "charGIF" ? &vfdFont(*g) : &ledDigitFont(*g);
+        const Sprite* vfd = view.lcd().aniGif();
+        const SegmentFont* font = g->name() == "charGIF" ? &vfdFont(*g)
+                                  : spriteIs(vfd, "charGIF") ? &ledDigitFontVfd(*g, *vfd)
+                                                              : &ledDigitFont(*g);
         for (int row = 0; row < lcd->rows(); row++)
             for (int col = 0; col < lcd->cols(); col++) {
                 const LcdDisplay::Cell& c = lcd->cell(col, row);
@@ -782,12 +840,14 @@ void HdRenderer::capture(const EditorView& v) {
             if (l->parent == p && l->visible())
                 labels.push_back({absRect(*l, 0, 0, l->width(), l->height()), l->caption(), l->font, l->color,
                                   !l->transparent, l->alignment});
-        const Color color = p->color;
+        // (port) the status bars on the restyled panel's charcoal (HdPanel's kOuter), not the
+        // original's blue-grey
+        const Color color = rgb(24, 24, 26);
         add(r, [=](Hd& hd, float S) {
                               hd.fill(toWindow(r, S), color);
                               const Rect clip = toWindow(r, S).intersect(hd.clip);
                               for (const Text& l : labels) {
-                                  if (l.fill) hd.fill(toWindow(l.r, S), l.color);
+                                  if (l.fill) hd.fill(toWindow(l.r, S), rgb(24, 24, 26));  // (port) as the panel above
                                   const Font f = scaled(l.font, S);
                                   int x = int(std::lround(l.r.left * S));
                                   if (l.alignment == Label::RightJustify)

@@ -23,6 +23,7 @@
 #include "EditorView.h"
 #include "SQ8LPlugin.hpp"
 #include "StandaloneHook.h"
+#include "hd/HdKeyboard.h"
 #include "hd/HdRenderer.h"
 #include "logic/EditorController.h"
 #include "logic/EditorHost.h"
@@ -60,9 +61,13 @@ using NativePlatform = sq8l::gui::PlatformUiWin;
 START_NAMESPACE_DISTRHO
 
 using sq8l::gui::EditorView;
+using sq8l::gui::HdKeyboard;
 using sq8l::gui::MouseButton;
 
 namespace {
+
+// (port addition) The window: the editor, and the keyboard strip under it (HdKeyboard).
+constexpr int kWindowW = EditorView::kWidth, kWindowH = EditorView::kHeight + HdKeyboard::kHeight;
 
 int gEditorsOpened = 0;  // DAT_004c3070: the welcome text only shows in the first editor
 
@@ -165,7 +170,7 @@ private:
 class SQ8LUI : public UI {
 public:
     SQ8LUI()
-        : UI(EditorView::kWidth, EditorView::kHeight),
+        : UI(kWindowW, kWindowH),
           plugin_(*static_cast<SQ8LPlugin*>(getPluginInstancePointer())),
           host_(plugin_),
           view_(std::make_unique<EditorView>()),
@@ -173,11 +178,10 @@ public:
         // Resizable from the original's size up, aspect ratio kept (OPTIONS -> Zoom or the
         // host's window handle); opens at the size last chosen ([port] zoom in SQ8L.ini).
         const double scale = getScaleFactor();
-        setGeometryConstraints(static_cast<uint>(EditorView::kWidth * scale),
-                               static_cast<uint>(EditorView::kHeight * scale), true, false);
+        setGeometryConstraints(static_cast<uint>(kWindowW * scale), static_cast<uint>(kWindowH * scale), true, false);
         zoom_ = plugin_.settings().zoomPercent();
         setSize(static_cast<uint>(EditorView::kWidth * scale * zoom_ / 100.0 + 0.5),
-                static_cast<uint>(EditorView::kHeight * scale * zoom_ / 100.0 + 0.5));
+                static_cast<uint>(kWindowH * scale * zoom_ / 100.0 + 0.5));
         host_.currentZoom = [this] { return zoom_; };
         host_.applyZoom = [this](int percent) { setZoom(percent); };
         rgb_.resize(static_cast<size_t>(EditorView::kWidth) * EditorView::kHeight * 3);
@@ -249,7 +253,7 @@ public:
             dh.setCursorPos = [this](sq8l::gui::Point p) {
                 sq8l::x11::warpPointer(getWindow().getNativeWindowHandle(),
                                        static_cast<int>(p.x * static_cast<double>(getWidth()) / EditorView::kWidth),
-                                       static_cast<int>(p.y * static_cast<double>(getHeight()) / EditorView::kHeight));
+                                       static_cast<int>(p.y * static_cast<double>(getWidth()) / EditorView::kWidth));
             };
             dh.setCursorVisible = [this](bool v) {
                 sq8l::x11::setCursorVisible(getWindow().getNativeWindowHandle(), v);
@@ -294,7 +298,9 @@ public:
             plugin_.settings().zoom = zoom_;
             sq8l::SharedLibrary::saveSettings();
         }
+        noteOff();
         if (texture_) glDeleteTextures(1, &texture_);
+        if (kbTexture_) glDeleteTextures(1, &kbTexture_);
     }
 
 protected:
@@ -333,7 +339,10 @@ protected:
             view_->render(frame_);
             hdRenderer_.capture(*view_);
         }
-        const int W = static_cast<int>(getWidth()), H = static_cast<int>(getHeight());
+        // The editor fills the window's width, the keyboard strip the rest below it.
+        const int W = static_cast<int>(getWidth());
+        const int H = static_cast<int>(std::lround(EditorView::kHeight * W / double(EditorView::kWidth)));
+        displayKeyboard(W, H, static_cast<int>(getHeight()));
         overlayShown_ = drawn_ && drawn_->hasOverlay();
         if (displayHd(W, H)) return;
         hdValid_ = false;
@@ -480,19 +489,70 @@ protected:
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
 
-    // The texture over the whole window.
-    void drawTexture(int W, int H) {
-        const float w = static_cast<float>(W), h = static_cast<float>(H);
+    // (port addition) The keyboard strip, from its own texture, from y = top to the bottom of
+    // the window; drawn again only when the held note or the size changed.
+    void displayKeyboard(int W, int top, int bottom) {
+        if (bottom <= top) return;
+        const double S = W / double(EditorView::kWidth);
+        const int h = static_cast<int>(std::lround(HdKeyboard::kHeight * S));
+        if (!kbTexture_) {
+            glGenTextures(1, &kbTexture_);
+            glBindTexture(GL_TEXTURE_2D, kbTexture_);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        }
+        glBindTexture(GL_TEXTURE_2D, kbTexture_);
+        const bool tooLarge = W > maxTexture_ && maxTexture_ > 0;
+        if (kbOut_.width() != W || kbOut_.height() != h || kbShown_ != playing_) {
+            HdKeyboard::render(tooLarge ? maxTexture_ / double(EditorView::kWidth) : S, kbOut_, playing_);
+            kbShown_ = playing_;
+            kbRgb_.resize(static_cast<size_t>(kbOut_.width()) * kbOut_.height() * 3);
+            kbOut_.toRGB24(kbRgb_.data());
+            glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, tooLarge ? GL_LINEAR : GL_NEAREST);
+            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, tooLarge ? GL_LINEAR : GL_NEAREST);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, kbOut_.width(), kbOut_.height(), 0, GL_RGB, GL_UNSIGNED_BYTE,
+                         kbRgb_.data());
+        }
+        quad(static_cast<float>(W), static_cast<float>(top), static_cast<float>(bottom));
+    }
+
+    // The bound texture from y = top to y = bottom, the window's width.
+    static void quad(float w, float top, float bottom) {
         glEnable(GL_TEXTURE_2D);
         glColor4f(1, 1, 1, 1);
         glBegin(GL_QUADS);
-        glTexCoord2f(0, 0); glVertex2f(0, 0);
-        glTexCoord2f(1, 0); glVertex2f(w, 0);
-        glTexCoord2f(1, 1); glVertex2f(w, h);
-        glTexCoord2f(0, 1); glVertex2f(0, h);
+        glTexCoord2f(0, 0); glVertex2f(0, top);
+        glTexCoord2f(1, 0); glVertex2f(w, top);
+        glTexCoord2f(1, 1); glVertex2f(w, bottom);
+        glTexCoord2f(0, 1); glVertex2f(0, bottom);
         glEnd();
         glDisable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, 0);
+    }
+
+    // (port addition) The keyboard strip played with the mouse: one note at a time, sliding
+    // from key to key while the button is held.
+    void noteOn(int n) {
+        sendNote(0, static_cast<uint8_t>(n), 100);
+        playing_ = n;
+        repaint();
+    }
+    void noteOff() {
+        if (playing_ < 0) return;
+        sendNote(0, static_cast<uint8_t>(playing_), 0);
+        playing_ = -1;
+        repaint();
+    }
+    // The note under a window point, or -1.
+    int keyboardNoteAt(double px, double py) const {
+        const double k = EditorView::kWidth / static_cast<double>(getWidth());
+        return HdKeyboard::noteAt(static_cast<float>(px * k), static_cast<float>(py * k - EditorView::kHeight));
+    }
+
+    // The editor's texture over its part of the window (the top, H high).
+    void drawTexture(int W, int H) {
+        quad(static_cast<float>(W), 0, static_cast<float>(H));
     }
 
     // The window was resized (OPTIONS -> Zoom, or the host's handle): note the zoom.
@@ -546,6 +606,18 @@ protected:
             return true;
         }
         if (editorWaiting()) return true;  // (the file dialog is open)
+        if (ev.button == kMouseButtonLeft) {  // the keyboard strip
+            if (ev.press && y >= EditorView::kHeight) {
+                const int n = keyboardNoteAt(ev.pos.getX(), ev.pos.getY());
+                if (n >= 0) noteOn(n);
+                return true;
+            }
+            if (!ev.press && playing_ >= 0) {
+                noteOff();
+                return true;
+            }
+        }
+        if (y >= EditorView::kHeight && ev.press) return true;  // (other buttons there do nothing)
         const bool press = ev.press;
         const uint time = ev.time;
         runEditor([this, x, y, b, keys, dbl, press, time] {
@@ -596,6 +668,14 @@ protected:
             if (drawn_->modal()) return true;
         }
         if (editorWaiting()) return true;  // (the file dialog is open)
+        if (playing_ >= 0) {  // sliding along the keyboard
+            const int n = keyboardNoteAt(ev.pos.getX(), ev.pos.getY());
+            if (n != playing_) {
+                noteOff();
+                if (n >= 0) noteOn(n);
+            }
+            return true;
+        }
         {
             Engine lock(*this);
             view_->mouseMove(x, y, keysOf(ev.mod) | buttons_);
@@ -700,7 +780,7 @@ private:
     void askHostForSize() {
         const double scale = getScaleFactor();
         setSize(static_cast<uint>(EditorView::kWidth * scale * zoom_ / 100.0 + 0.5),
-                static_cast<uint>(EditorView::kHeight * scale * zoom_ / 100.0 + 0.5));
+                static_cast<uint>(kWindowH * scale * zoom_ / 100.0 + 0.5));
     }
 
     // Ask for a redraw only when the editor's picture changed, and only from the idle tick
@@ -727,7 +807,7 @@ private:
         percent = std::max(sq8l::Settings::kMinZoom, std::min(sq8l::Settings::kMaxZoom, percent));
         const double scale = getScaleFactor();
         setSize(static_cast<uint>(EditorView::kWidth * scale * percent / 100.0 + 0.5),
-                static_cast<uint>(EditorView::kHeight * scale * percent / 100.0 + 0.5));
+                static_cast<uint>(kWindowH * scale * percent / 100.0 + 0.5));
         zoom_ = percent;
         plugin_.settings().zoom = percent;
         sq8l::SharedLibrary::saveSettings();
@@ -861,7 +941,7 @@ private:
 
     void toForm(double px, double py, int& x, int& y) const {
         x = static_cast<int>(px * EditorView::kWidth / static_cast<double>(getWidth()));
-        y = static_cast<int>(py * EditorView::kHeight / static_cast<double>(getHeight()));
+        y = static_cast<int>(py * EditorView::kWidth / static_cast<double>(getWidth()));  // (the scale is the width's)
     }
 
     static uint32_t bit(MouseButton b) {
@@ -921,6 +1001,11 @@ private:
 #endif
     std::vector<uint8_t> rgb_;
     GLuint texture_ = 0;
+    // (port addition) the keyboard strip: the note held with the mouse, its picture
+    int playing_ = -1, kbShown_ = -2;
+    GLuint kbTexture_ = 0;
+    sq8l::gui::Bitmap kbOut_;
+    std::vector<uint8_t> kbRgb_;
     int depth_ = 0;
     int modalLoops_ = 0;  // modal loops started (menus/dialogs), see onMouse
     uint32_t buttons_ = 0;

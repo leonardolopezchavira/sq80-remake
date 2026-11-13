@@ -90,10 +90,17 @@ void surface(Hd& hd, float S, float x0, float y0, float x1, float y1, Color c, f
 }
 
 // ---------------------------------------------------------------- the picture
-const Color kOuter = rgb(27, 27, 37), kOutline = rgb(23, 23, 32), kRedShadow = rgb(21, 4, 12);
-const Color kFrame = rgb(140, 141, 160), kRed = rgb(121, 1, 36), kPanel = rgb(54, 53, 69);
-const Color kLine = rgb(136, 135, 153), kLabelColour = rgb(141, 142, 160), kMenuColour = rgb(119, 118, 136);
-const Color kLogo = rgb(147, 145, 168), kBezelRing = rgb(44, 43, 57);
+// (port) Restyled after the ESQ-1's front panel, in the manner of the Mirage remake: matte
+// charcoal in a grey case, yellow signal flow, white upright labels, the light grey
+// "digital waveform memory" box behind the oscillators, the logo in off-white block letters
+// with the cyan triangle, and a grey and a cyan stripe where the original has its red band.
+// The layout is the original's.
+const Color kOuter = rgb(24, 24, 26), kOutline = rgb(14, 14, 15), kBandShadow = rgb(10, 10, 11);
+const Color kFrame = rgb(66, 68, 72), kBand = rgb(28, 28, 30), kPanel = rgb(36, 36, 39);
+const Color kStripeGrey = rgb(200, 202, 206), kStripeCyan = rgb(0, 178, 214);
+const Color kLine = rgb(226, 172, 36), kLabelColour = rgb(230, 230, 228), kMenuColour = rgb(168, 170, 176);
+const Color kFlowLabel = rgb(236, 182, 40), kMemoryBox = rgb(198, 198, 194);
+const Color kLogo = rgb(226, 224, 214), kBezelRing = rgb(20, 20, 22);
 
 // Signal flow lines (segments with round ends, width) and the SYNC arrow.
 const struct {
@@ -126,7 +133,6 @@ const struct {
     {41.5f, 313.5f, 43.8f, 321.1f},    {26.25f, 319.25f, 43.5f, 321.85f},                                       //
     {45.75f, 305.15f, 61.3f, 307.8f},  {45.4f, 305.65f, 47.8f, 321.85f},   {59.4f, 305.65f, 61.8f, 321.85f},   // Q
     {45.5f, 319.25f, 54.25f, 321.85f}, {57.75f, 319.0f, 61.8f, 321.35f},                                       //
-    {64.25f, 307.75f, 65.15f, 319.25f},                                                                        // |
     {67.75f, 305.15f, 82.75f, 307.8f}, {67.15f, 305.65f, 69.8f, 321.35f},  {81.4f, 305.4f, 83.8f, 321.6f},     // 8
     {67.4f, 312.0f, 83.5f, 314.75f},   {67.75f, 319.25f, 83.25f, 321.85f},                                     //
     {85.15f, 305.4f, 87.8f, 320.85f},  {85.4f, 319.25f, 101.85f, 321.85f},                                     // L
@@ -164,8 +170,8 @@ void bezel(Hd& hd, float S, float x0, float y0, float x1, float y1) {
         const float x = hx0 + fx * (hx1 - hx0), y = hy0 + fy * (hy1 - hy0);
         const float level = y > y1 ? 99.f + 31.f * clampf(((x - x0) / (x1 - x0) - 0.1f) / 0.5f, 0.f, 1.f)
                                    : 54.f + 68.f * clampf((y - y0 - 3.f) / 9.f, 0.f, 1.f);
-        const float k = level / 142.f;
-        return rgb(int(140 * k + 0.5f), int(141 * k + 0.5f), int(160 * k + 0.5f));
+        const float k = level / 142.f * 0.62f;
+        return rgb(int(140 * k + 0.5f), int(141 * k + 0.5f), int(146 * k + 0.5f));
     });
     hd.roundRect(hx0 * S, hy0 * S, (x1 + 1.6f) * S, (y1 + 0.6f) * S, (r + 1.f) * S,
                  [](float, float) { return kBezelRing; });
@@ -215,28 +221,41 @@ void drawPanel(Hd& hd, float S, TextRenderer& text) {
     hd.fill(hd.clip, kOuter);  // (all of it: the window may be a fraction of a pixel larger)
     surface(hd, S, 0, 0, 300, 22, kOuter, 0.69f, 230, 300);
     surface(hd, S, 7, 22, 618, 409, kOutline, 0);
-    surface(hd, S, 9, 23, 616, 24, kRedShadow, 0);
-    surface(hd, S, 9, 24, 616, 407, kFrame, 1);
-    surface(hd, S, 9, 24, 616, 33, kRed, 0.8f);
-    surface(hd, S, 16, 33, 609, 81, kPanel, 1);
-    surface(hd, S, 16, 88, 609, 398, kPanel, 1);
+    surface(hd, S, 9, 23, 616, 24, kBandShadow, 0);
+    surface(hd, S, 9, 24, 616, 407, kFrame, 0.8f);
+    surface(hd, S, 9, 24, 616, 33, kBand, 0.6f);
+    surface(hd, S, 9, 25.6f, 616, 26.9f, kStripeGrey, 0);
+    surface(hd, S, 9, 28.6f, 616, 31.4f, kStripeCyan, 0);
+    surface(hd, S, 16, 33, 609, 81, kPanel, 0.7f);
+    surface(hd, S, 16, 88, 609, 398, kPanel, 0.7f);
     // the displays
     bezel(hd, S, 23.2f, 41.2f, 271.4f, 69.4f);
     bezel(hd, S, 25.2f, 242.2f, 596.4f, 297.4f);
     // the signal flow
     for (const auto& l : kLines) hd.capsule(l.x0 * S, l.y0 * S, l.x1 * S, l.y1 * S, l.w / 2 * S, 1.f, kLine);
     hd.triangle(kArrow[0] * S, kArrow[1] * S, kArrow[2] * S, kArrow[3] * S, kArrow[4] * S, kArrow[5] * S, kLine);
+    // the ESQ-1's "digital waveform memory" box behind the oscillator buttons (over the lines,
+    // which run into it as on the panel)
+    hd.roundRect(153.5f * S, 107.5f * S, 206.5f * S, 191.f * S, 1.5f * S, [](float, float) { return kMemoryBox; });
+    // the logo: block letters, the cyan triangle between Q and 8 as in the ESQ-1's, and the
+    // legend under it
     for (const auto& r : kLogoRects) hd.rect(r.x0 * S, r.y0 * S, r.x1 * S, r.y1 * S, kLogo);
+    hd.triangle(62.3f * S, 305.15f * S, 66.9f * S, 305.15f * S, 64.6f * S, 310.6f * S, kStripeCyan);
     for (const auto& l : kLabels) {
         Font f;
         f.face = "Arial";
         f.height = l.style == kMenu ? -14 : l.style == kLabel ? -11 : -10;
-        f.bold = l.style != kSmall;
-        f.italic = true;
-        f.color = l.style == kMenu ? kMenuColour : kLabelColour;
-        // (the original's strokes are heavier: its text was hinted at 1x)
-        const float embolden = l.style == kMenu ? 0.33f : l.style == kLabel ? 0.5f : 0.45f;
-        text.drawTextScaled(hd.b, l.x * S, l.y * S, S, hd.clip, f, l.text, embolden);
+        f.bold = l.style == kMenu;
+        f.italic = false;
+        f.color = l.style == kMenu ? kMenuColour : l.style == kSmall ? kFlowLabel : kLabelColour;
+        text.drawTextScaled(hd.b, l.x * S, l.y * S, S, hd.clip, f, l.text, l.style == kMenu ? 0.2f : 0.f);
+    }
+    {
+        Font f;
+        f.face = "Arial";
+        f.height = -7;
+        f.color = kLabelColour;
+        text.drawTextScaled(hd.b, 26.6f * S, 333.f * S, S, hd.clip, f, "Digital Wave Synthesizer", 0.f);
     }
     for (const auto& s : {std::pair{12.86f, 11.88f}, {612.88f, 11.88f}, {30.40f, 206.04f}, {595.40f, 206.07f},
                           {12.80f, 418.96f}, {612.80f, 418.97f}})
