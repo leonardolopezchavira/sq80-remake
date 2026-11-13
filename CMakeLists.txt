@@ -198,6 +198,10 @@ if(SQ8L_BUILD_PLUGIN)
       MACOSX_BUNDLE_GUI_IDENTIFIER "com.github.leonardolopezchavira.sq8l"
       MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
       MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}")
+    # App icon (resources/icon, drawn by tools/make_icon.py)
+    add_custom_command(TARGET SQ8L-jack POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy ${CMAKE_SOURCE_DIR}/resources/icon/SQ8L.icns
+              $<TARGET_BUNDLE_CONTENT_DIR:SQ8L-jack>/Resources/SQ8L.icns)
   endif()
   target_link_libraries(SQ8L PUBLIC sq8l_engine)
   target_link_libraries(SQ8L-dsp PUBLIC sq8l_engine sq8l_version)
