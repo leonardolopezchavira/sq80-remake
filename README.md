@@ -10,6 +10,30 @@ this fork adds to the upstream project. For all other information, refer to the
 > **Unofficial project.** This fork has no relation with Siegfried Kullmann, with Ensoniq, or
 > with the upstream project. For rights and credits, refer to the upstream README.
 
+![The SQ8L editor in this fork: ESQ-1 panel look and keyboard strip](docs/images/fork_screenshot.png)
+
+## A different look
+
+The editor of this fork does not look like the original SQ8L or the upstream port. The
+fork changes the editor in all formats (app and plug-ins). The layout and the controls do
+not change.
+
+| Item | Upstream | This fork |
+|---|---|---|
+| Panel | Blue-grey | Matte charcoal in a grey case |
+| Top band | Red | A grey stripe and a cyan stripe |
+| Buttons | Grey, red and teal | Small flat caps: black, yellow and cream |
+| Signal flow lines | White | Yellow |
+| Labels | Italic | Upright. "Left", "Right" and "pan" are yellow. |
+| Oscillator buttons | Red, no box | Black, in a light grey box |
+| Program number | Red digits | Green-cyan VFD digits |
+| Logo | Grey "SQ8L" | Off-white block letters with a cyan triangle, and "Digital Wave Synthesizer" |
+| Below the editor | Nothing | A 61-key keyboard strip that you play with the mouse |
+
+For the upstream look, refer to
+[`docs/images/gui_original_vs_port.png`](docs/images/gui_original_vs_port.png). For all the
+data, refer to [panel-and-keyboard.md](docs/fork/panel-and-keyboard.md).
+
 ## Base of the fork
 
 The fork starts at upstream commit
