@@ -104,9 +104,7 @@ per parameter hint, edit buffer index, formatter / popup text / change callback,
 The port parses the same strings with the ported parser (pageML splits "\&" pairs into
 sub-pages, pageSL parses `[label{knob,name,width,min,max}]` fields, digits outside brackets skip
 columns) and applies the recorded set up. Result: 18 pages, 33 sub-pages, 364 parameters,
-identical to the original's objects field by field (tested). The port's additions are edits of those strings and
-tables (VOICES, DIR, SYNC, and a fourth MODE sub-page, SPLIT/LAYER, which raises
-`kMaxSubPages` to 4).
+identical to the original's objects field by field (tested).
 
 ## Original behaviour reproduced (selection)
 

@@ -341,27 +341,3 @@ fade slots does not change a single sum (243/243 regression renders). With more 
 performance renders identically as long as it never takes over a sounding voice with 8
 (`Master::stealCount`, `render_check --polyphony`). The output is not rescaled: more voices
 sounding together add up to a higher level.
-
-## SPLIT/LAYER (port addition)
-
-`midiNoteOn` plays a key in up to four **parts**: part 0 is the current program, 1 its LAYER,
-2 its SPLIT and 3 its SPL LYR (`program.md`, *SPLIT/LAYER*). Below the split key (or on
-every key with SPLIT off) a key plays parts 0 and 1; from the split key up, parts 2 and 3.
-The partners' records come from `resolveLink(place)`, which `Synth` sets to the library
-program at that place of the edit buffer's bank; the library is a fixed array, so a voice
-can keep its pointer for as long as it sounds.
-
-Each part goes through the original's note callback (`playPart`, LAB_00463388 per part)
-with its own program (`noteEvent`'s new `prog` argument, which `startVoice` takes for
-`v.program` through `voiceProgram_`) and its own note stacks: part 0 keeps `noteStacks_`,
-parts 1..3 have `partStacks_` (reset with them). A part's voices carry the part number in
-the low half of the note id (`programNumber << 16 | part`): the scans for retrigger and
-mono find only the part's own voices, a mono program is mono per part, and the bend modes
-that look at the newest key read the stacks of the voice's part (`partStacks(noteId)`).
-The release compares only that low half, as in the original, so a key release goes to
-every part and still finds them after a program change.
-
-A program without partners takes part 0 alone, exactly the original's path (the releases
-of parts 1..3 find no voice and only touch their own stacks), so every regression case is
-unchanged (`render_check --regression`); `render_check --split-layer` checks the parts, the
-split key, releases, mono per part and the SysEx bytes.
