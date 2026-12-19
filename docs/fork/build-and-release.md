@@ -42,6 +42,7 @@ verifies the signature.
 | Workflow | Start | Function |
 |---|---|---|
 | `mac-standalone.yml` | Each push to `main`, or manual start | Builds and tests on macOS, and publishes the `mac-latest` release. |
+| `release.yml` | Manual start only | Builds and tests on macOS, and publishes a numbered release. |
 | `build.yml` | Manual start only | Builds and tests on macOS, Windows and Linux. This is the upstream workflow. |
 
 The fork runs only one macOS job on each push, because macOS minutes are expensive on
@@ -70,4 +71,21 @@ The workflow uses the `macos-latest` runner. It does these steps:
 
 The `mac-latest` release is a pre-release. Each push to `main` replaces its zip file.
 
-> **Note:** The fork does not publish numbered releases or Windows and Linux builds.
+### release.yml
+
+The workflow makes a numbered release of the macOS build. To start it, go to
+**Actions > release > Run workflow**, and type the new tag (for example `v1.0.0-remake.1`).
+
+The workflow does these steps:
+
+1. It makes sure that the tag starts with `v` and does not exist.
+2. It adds the tag to the commit before the build. Thus, the app shows the version number
+   without the commit ID.
+3. It makes a universal build and does the regression and SPLIT/LAYER tests.
+4. It makes `SQ8L-macOS-universal.zip` and validates the Audio Unit.
+5. It pushes the tag and publishes the release with the zip file.
+
+The release text comes from `.github/fork-release-notes.md`. Before a release, update this
+file.
+
+> **Note:** The fork does not publish Windows or Linux builds.

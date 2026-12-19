@@ -1,0 +1,72 @@
+name: release
+
+# Fork addition: makes a numbered GitHub release of the macOS build (SQ8L.app and the AU,
+# VST3, VST2 and CLAP plug-ins). Start it by hand: Actions -> release -> Run workflow.
+# The workflow tags the commit before the build, so the app shows the clean version number.
+# The release text comes from .github/fork-release-notes.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (for example v1.0.0-remake.1)"
+        required: true
+      prerelease:
+        description: "Mark the release as a pre-release"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-latest
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - name: The tag is new and starts with v
+        run: |
+          case "$TAG" in v*) ;; *) echo "The tag must start with v"; exit 1 ;; esac
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then echo "Tag $TAG exists"; exit 1; fi
+          git tag "$TAG"
+      - run: brew install ninja
+      - name: Configure (universal)
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+      - name: Build
+        run: cmake --build build
+      - name: The standalone app was built for both architectures
+        run: |
+          lipo build/bin/SQ8L.app/Contents/MacOS/SQ8L -verify_arch arm64 x86_64
+          plutil -lint build/bin/SQ8L.app/Contents/Info.plist
+      - name: Regression vs the original (arm64)
+        run: ./build/sq8l_render_check --regression tests/regression
+      - name: Split and layer
+        run: ./build/sq8l_render_check --split-layer
+      - name: Package
+        run: tools/package.sh build macos SQ8L-macOS-universal.zip
+      - name: Validate the packaged Audio Unit
+        run: |
+          ditto -x -k SQ8L-macOS-universal.zip pkg
+          test -d pkg/SQ8L/SQ8L.app
+          mkdir -p ~/Library/Audio/Plug-Ins/Components
+          cp -R pkg/SQ8L/SQ8L.component ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar || true
+          auval -v aumu SQ8L SQ8L
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git push origin "refs/tags/$TAG"
+          flags=""
+          if [ "${{ inputs.prerelease }}" = "true" ]; then flags="--prerelease"; fi
+          gh release create "$TAG" SQ8L-macOS-universal.zip $flags --verify-tag \
+            --title "SQ8L for Mac ${TAG#v}" --notes-file .github/fork-release-notes.md
