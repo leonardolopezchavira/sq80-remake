@@ -6,22 +6,35 @@ and to all plug-in formats.
 
 ## ESQ-1 panel look
 
-The editor keeps the layout of the original. Only the colors and the style change. The new
-style follows the front panel of the Ensoniq ESQ-1.
+The editor keeps the layout and the controls of the original. Only the colors and the
+style change. The new style follows the front panel of the Ensoniq ESQ-1.
 
-| Item | Original | This fork |
+This fork:
+
+![The editor in this fork](../images/fork_screenshot.png)
+
+Upstream (left: the original SQ8L, right: the upstream port):
+
+![The original editor and the upstream port](../images/gui_original_vs_port.png)
+
+| Item | Upstream | This fork |
 |---|---|---|
-| Panel | Original artwork | Matte charcoal in a grey case |
-| Signal flow lines | Original color | Yellow |
-| Labels | Original style | White, upright |
-| Oscillator area | No box | A light grey "digital waveform memory" box behind the oscillator buttons |
-| Logo | Original logo | Off-white block letters, a cyan triangle between "Q" and "8", and the legend "Digital Wave Synthesizer" |
-| Band | Red band | A grey stripe and a cyan stripe |
-| Program number | Red digits | The colors of the vacuum fluorescent display (VFD) |
-| Teal buttons | Teal | Small flat yellow caps |
-| WRITE, INIT and program arrows | Red or original color | Small flat cream caps |
-| All other buttons | Original style | Small flat black caps |
-| Status bars | Blue-grey | Charcoal, the same as the panel |
+| Panel | Blue-grey | Matte charcoal in a grey case |
+| Top band | Red | A grey stripe and a cyan stripe |
+| Menu bar and status bars | Blue-grey | Charcoal, the same as the panel |
+| Labels | Italic | White and upright |
+| Output labels ("Left", "Right", "pan") | Italic, grey | Yellow, upright |
+| Signal flow lines | White | Yellow |
+| Oscillator buttons (OSC 1-3) | Red | Black, in a light grey "digital waveform memory" box |
+| MIX, BANK and MODES / EMU buttons | Teal | Small flat yellow caps |
+| WRITE and INIT buttons | Red | Small flat cream caps |
+| Program arrows | Grey | Small flat cream caps with a printed arrow |
+| All other buttons | Grey | Small flat black caps |
+| Program number | Red digits | Green-cyan digits, in the colors of the vacuum fluorescent display (VFD) |
+| Logo | Grey "SQ8L" | Off-white block letters, a cyan triangle between "Q" and "8", and the legend "Digital Wave Synthesizer" |
+| Area below the editor | None | The keyboard strip (refer to [Keyboard strip](#keyboard-strip)) |
+
+The knobs, the LEDs and the parameter display do not change.
 
 The changes are in `src/gui/hd/HdPanel.cpp` and `src/gui/hd/HdRenderer.cpp`. The comments
 in the code start with "(port)". The function `drawButton` keeps the original button style,
