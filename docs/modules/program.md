@@ -375,10 +375,10 @@ still be preserved.
 | 0x195 | 0x173 | 366 | s8 | VSTEAL | -1..0 | 0 | -1 HARD, 0 SOFT |
 | 0x196 | 0x174 | 367 | bits 0:1 1:1 2:1 3:1 4:1 5:1 6:1 7:1 | emulation bits 3 |  | 0x00 | b0 voice flag (+0x70 of the voice), b1 DCA4 smoothing (EMU/HARD) |
 | 0x197 | 0x175 | 375 | u8 | VOICES (port addition) | 1..64 | 0 | playable voices, EMU page; 0 (the original, every import) = the original's 8, see below |
-| 0x198 | 0x176 | 376 | u8 | LAYER (port addition) | 0..128 | 0 | 0 OFF, n = place n-1 of the same bank; MODE page, see SPLIT/LAYER below |
-| 0x199 | 0x177 | 377 | u8 | SPLIT (port addition) | 0..128 | 0 | as LAYER |
-| 0x19a | 0x178 | 378 | u8 | SPL LYR (port addition) | 0..128 | 0 | as LAYER |
-| 0x19b | 0x179 | 379 | s8 | split KEY (port addition) | -60..67 | 0 | offset from C4 (MIDI 60): 0 = C4 |
+| 0x198 | 0x176 | 376 | s8 | (not in the GUI) |  | 0 |  |
+| 0x199 | 0x177 | 377 | s8 | (not in the GUI) |  | 0 |  |
+| 0x19a | 0x178 | 378 | s8 | (not in the GUI) |  | 0 |  |
+| 0x19b | 0x179 | 379 | s8 | (not in the GUI) |  | 0 |  |
 | 0x19c | 0x17a | 380 | s8 | (not in the GUI) |  | 0 |  |
 | 0x19d | 0x17b | 381 | s8 | (not in the GUI) |  | 0 |  |
 | 0x19e | 0x17c | 382 | s8 | (not in the GUI) |  | 0 |  |
@@ -562,38 +562,3 @@ Nothing else in a file format changed, and a program asking for 8 voices (0, or 
 8) renders bit-exactly like the original — see *More polyphony* in `master.md` for the engine
 side. `OPTIONS -> Polyphony` overrides the parameter for one plugin instance and is not part
 of a program: it travels in two spare bytes of the host chunk header (`library.md`).
-
-## SPLIT/LAYER (port addition, 0x198..0x19b)
-
-The SQ-80's SPLIT/LAYER page (MODE page, fourth sub-page, `ofs::Layer`, `ofs::Split`,
-`ofs::SplitLayer`, `ofs::SplitKey`, parameters 376..379, `programLink`,
-`programSplitKey`):
-
-* **LAYER**: a program played together with this one;
-* **SPLIT**: a program played instead of this one from the split key up;
-* **SPL LYR**: a program played together with SPLIT from the split key up;
-* **KEY**: the split key, stored as an offset from C4 so that 0 reads as C4, the SQ-80's
-  default.
-
-A partner is 0 for OFF or 1..128 for program place 0..127 **of the same bank** as the
-program being played, like the SQ-80, which refers to its partners by position. Only the
-program that is played decides: the partners' own SPLIT/LAYER settings are ignored. The
-three partner bytes are unsigned in the parameter table (the original's descriptor has s8
-for these unused bytes; nothing else reads them).
-
-The bytes are four of those the original never writes, so, as for VOICES, every program
-that predates the port (INIT, every library, bank and backup file, every chunk) has all of
-them 0: no partners, key C4, and it renders bit-exactly as before. The original keeps the
-bytes when it copies records around.
-
-SysEx: the SQ-80 keeps the page in bytes 0x60..0x63 of its 102-byte program (nybbles
-0xc0..0xc7), which the original neither reads nor writes: 0x60 the split key (bits 0-6),
-0x61 LAYER, 0x62 SPLIT, 0x63 SPL LYR, each with bit 7 = on and bits 0-6 = the partner's
-position. `programFromNybbles` maps them (a position without bit 7 is a leftover and stays
-OFF; the key is only taken with a partner on); `programToNybbles` writes them only for a
-program that has a partner or a key other than C4, so every other export is byte for byte
-what the original sends. An SQ-80 position of 40..79 (its cartridge) or a bank imported at
-another place refers to whatever sits at that place here. `programFromSq80Bytes` (only used
-to build the factory banks, which are stored precomputed) does not map them.
-
-The engine side is in `master.md` (*SPLIT/LAYER*).
